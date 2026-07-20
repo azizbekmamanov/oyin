@@ -1,0 +1,42 @@
+# dependencies / build
+node_modules/
+.next/
+out/
+dist/
+build/
+.turbo/
+.cache/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+instance/
+# ESKI GIT TARIXI (commit bo'lmasin!)
+.git.bak*
+# BAZA / MA'LUMOT FAYLLARI (PII bo'lishi mumkin!)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+student_data/
+/data/
+logs/
+*.csv
+*.xlsx
+*.xls
+dump*.sql
+# env & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+config.js
+!config.example.js
+# os / logs
+.DS_Store
+*.log
+config.js

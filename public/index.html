@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>❄️ Омон қол — ўйин</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;font-family:'Comic Sans MS','Segoe UI',sans-serif;}
+  html,body{height:100%;overflow:hidden;}
+  body{background:#0e1630;color:#dfe7ff;display:flex;align-items:center;justify-content:center;}
+  #login{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;text-align:center;padding:22px;background:radial-gradient(circle at 50% 30%,#1b2a5c,#0e1630);}
+  #login h1{font-size:clamp(30px,8vw,52px);color:#fff;text-shadow:0 0 18px #5b8cff;}
+  #login p{color:#9fb3e8;max-width:380px;line-height:1.5;font-size:15px;}
+  #login input{font-size:18px;padding:13px 16px;border:2px solid #3a55a8;border-radius:14px;background:#16224a;color:#fff;width:min(86vw,320px);text-align:center;}
+  #login input::placeholder{color:#7e93c8;}
+  .btn{font-weight:bold;font-size:20px;color:#0e1630;border:none;cursor:pointer;padding:14px 34px;border-radius:16px;
+    background:linear-gradient(#7fd0ff,#5b8cff);box-shadow:0 5px 0 #2f5bc0;}
+  .btn:active{transform:translateY(4px);box-shadow:0 1px 0 #2f5bc0;}
+  .err{color:#ff7e9b;min-height:20px;font-size:14px;}
+  .small{font-size:13px;color:#7e93c8;line-height:1.5;}
+  #game{display:none;position:relative;}
+  canvas{display:block;background:#101b3a;max-width:100vw;max-height:100vh;box-shadow:0 0 50px rgba(0,0,0,.5);touch-action:none;}
+  #hud{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;justify-content:space-between;gap:8px;padding:8px 10px;font-size:13px;pointer-events:none;flex-wrap:wrap;}
+  .card{background:rgba(20,32,74,.85);border:1px solid #2f4488;border-radius:12px;padding:7px 11px;}
+  .card b{color:#7fd0ff;}
+  #prog{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:11;width:min(92vw,520px);background:rgba(20,32,74,.92);border:1px solid #2f4488;border-radius:16px;padding:12px 16px;text-align:center;}
+  .bar{height:14px;background:#16224a;border-radius:8px;overflow:hidden;margin:6px 0;}
+  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd0ff,#5b8cff);transition:width .2s;}
+  .bar.s>i{background:linear-gradient(90deg,#ffd23f,#ff8a3f);}
+  #doneMsg{display:none;color:#7ee06b;font-weight:bold;font-size:18px;}
+  #tip{font-size:13px;color:#9fb3e8;}
+  .stick{position:fixed;left:24px;bottom:80px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);z-index:12;display:none;touch-action:none;}
+  .stick .knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(127,208,255,.85);}
+  body.touch .stick{display:block;}
+  #ripInfo{position:fixed;z-index:13;background:#16224a;border:1px solid #3a55a8;border-radius:10px;padding:8px 12px;font-size:13px;display:none;pointer-events:none;color:#dfe7ff;}
+</style>
+</head>
+<body>
+  <div id="login">
+    <h1>❄️ Омон қол</h1>
+    <p>Ботдаги логин ва кириш кодини ёз. Кейин <b>2 дақиқа</b> майдонда юриб, кунлик фаолликни белгила. Ҳар 24 соатда кирмасанг — чиқиб қоласан!</p>
+    <input id="email" placeholder="логин (ботдан олган)" autocomplete="off">
+    <input id="code" placeholder="кириш коди (ботдан)" inputmode="numeric" autocomplete="off">
+    <div class="err" id="loginErr"></div>
+    <button class="btn" id="loginBtn">▶️ Кириш</button>
+    <div class="small">Логин ва код ботда: <b>🔑 Сайтга кириш коди</b></div>
+  </div>
+
+  <div id="game"><canvas id="cv" width="1280" height="720"></canvas></div>
+  <div id="hud" style="display:none"><div class="card" id="meCard"></div><div class="card" id="worldCard"></div></div>
+  <div id="prog" style="display:none">
+    <div id="activeUI">
+      <div id="tip">🎯 Юриб <b id="needS">5</b> та юлдузни йиғ ва <b>2 дақиқа</b> майдонда бўл!</div>
+      <div>⏱ Вақт: <span id="tsec">0</span>/<span id="tneed">120</span> с · ⭐ <span id="scol">0</span>/<span id="sneed">5</span></div>
+      <div class="bar"><i id="barTime"></i></div>
+      <div class="bar s"><i id="barStar"></i></div>
+    </div>
+    <div id="doneMsg">✅ Бугун фаоллашдинг! 24 соат хавфсизсан 🎉</div>
+  </div>
+  <div class="stick" id="stick"><div class="knob"></div></div>
+  <div id="ripInfo"></div>
+
+<script>
+const W=1280,H=720,SPEED=4;
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let token=localStorage.getItem('oyin_token')||null;
+let S=null, myx=W/2, myy=H/2, started=false;
+let keys={up:false,down:false,left:false,right:false};
+
+/* ---- kirish ---- */
+$('loginBtn').onclick=async()=>{
+  const email=$('email').value.trim().toLowerCase(), code=$('code').value.trim();
+  $('loginErr').textContent='';
+  if(!email||!code){$('loginErr').textContent='Логин ва кодни ёз.';return;}
+  try{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code})});
+    const d=await r.json();
+    if(!d.ok){$('loginErr').textContent=d.err||'Хато.';return;}
+    token=d.token;localStorage.setItem('oyin_token',token);enterGame();
+  }catch(e){$('loginErr').textContent='Сервер билан алоқа йўқ.';}
+};
+$('code').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click();});
+
+async function tryResume(){ if(!token)return; try{const r=await fetch('/api/me?token='+token);const d=await r.json();if(d.ok)enterGame();}catch(e){} }
+function enterGame(){
+  $('login').style.display='none';$('game').style.display='block';$('hud').style.display='flex';$('prog').style.display='block';
+  started=true;poll();
+}
+
+/* ---- polling ---- */
+let polling=false;
+async function poll(){
+  if(polling)return;polling=true;
+  try{
+    const r=await fetch('/api/act/poll',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,x:Math.round(myx),y:Math.round(myy)})});
+    if(r.status===401){localStorage.removeItem('oyin_token');location.reload();return;}
+    const d=await r.json();
+    if(d.ok){ if(!S){myx=d.you.x;myy=d.you.y;} S=d; updateHud(); }
+  }catch(e){}
+  polling=false;
+}
+setInterval(()=>{if(started)poll();},250);
+
+/* ---- boshqaruv ---- */
+const km={'KeyW':'up','ArrowUp':'up','KeyS':'down','ArrowDown':'down','KeyA':'left','ArrowLeft':'left','KeyD':'right','ArrowRight':'right'};
+addEventListener('keydown',e=>{if(km[e.code]){keys[km[e.code]]=true;e.preventDefault();}});
+addEventListener('keyup',e=>{if(km[e.code]){keys[km[e.code]]=false;e.preventDefault();}});
+const stick=$('stick'),knob=stick.querySelector('.knob');let tId=null,tox=0,toy=0;
+addEventListener('touchstart',e=>{document.body.classList.add('touch');for(const t of e.changedTouches){if(tId===null){tId=t.identifier;tox=t.clientX;toy=t.clientY;}}},{passive:true});
+addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier===tId){let dx=t.clientX-tox,dy=t.clientY-toy;const mx=45,d=Math.hypot(dx,dy),k=d>mx?mx/d:1;knob.style.left=(35+dx*k)+'px';knob.style.top=(35+dy*k)+'px';const dd=12;keys.left=dx<-dd;keys.right=dx>dd;keys.up=dy<-dd;keys.down=dy>dd;}}e.preventDefault();},{passive:false});
+addEventListener('touchend',e=>{for(const t of e.changedTouches){if(t.identifier===tId){tId=null;knob.style.left='35px';knob.style.top='35px';keys.up=keys.down=keys.left=keys.right=false;}}});
+
+/* ---- RIP bosish ---- */
+cv.addEventListener('click',e=>{
+  if(!S)return;const r=cv.getBoundingClientRect();
+  const mx=(e.clientX-r.left)*(W/r.width),my=(e.clientY-r.top)*(H/r.height);
+  for(const st of S.stones){if(Math.hypot(mx-st.x,my-st.y)<26){
+    const info=$('ripInfo');info.innerHTML='🪦 <b>'+esc(st.name)+'</b><br>'+st.days+' кун омон қолган';
+    info.style.display='block';info.style.left=(e.clientX+8)+'px';info.style.top=(e.clientY+8)+'px';
+    setTimeout(()=>info.style.display='none',2500);return;}}
+});
+function esc(s){return String(s).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));}
+function remain(ts){let s=Math.max(0,Math.floor((ts-Date.now())/1000));const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;const p=n=>String(n).padStart(2,'0');return (h>0?h+'с ':'')+p(m)+':'+p(s);}
+let curSkin=null;
+function applySkin(){if(!curSkin)return;document.body.style.background='radial-gradient(circle at 50% 25%,'+curSkin.bg2+','+curSkin.bg+')';}
+
+/* ---- HUD ---- */
+function updateHud(){
+  const y=S.you, phase=S.phase||'unset';
+  if(S.skin){curSkin=S.skin;applySkin();}
+  $('meCard').innerHTML=(S.skin?S.skin.emoji+' ':'')+'<b>'+(y.days||0)+'</b> кун · фон: '+(S.skin?S.skin.name:'');
+  $('worldCard').innerHTML='🌍 Тирик: <b>'+(S.alive!=null?S.alive:'?')+'</b> · ⚰️ <b>'+(S.stones?S.stones.length:0)+'</b>';
+  const act=$('activeUI'), done=$('doneMsg');
+  const show=(c,t,html)=>{act.style.display='none';done.style.display='block';done.style.color=c;if(html)done.innerHTML=t;else done.textContent=t;};
+  if(phase==='unset')   return show('#9fb3e8','⚙️ Админ ҳали ўйин вақтини белгиламаган. Кутиб тур.');
+  if(phase==='waiting') return show('#ffd23f','⏳ Ўйин бошланишига: '+remain(S.startAt));
+  if(phase==='ended')   return show('#7ee06b', S.winner?('🏁 Ўйин тугади!<br>🏆 Ғолиб: <b>'+esc(S.winner.name)+'</b> ('+S.winner.days+' кун)'):'🏁 Ўйин тугади!', true);
+  if(!y.alive)          return show('#ff7e9b','⚰️ Сен чиқиб кетгансан. Кузатиб турибсан.');
+  if(y.done)            return show('#7ee06b','✅ Бугун фаоллашдинг! 24 соат хавфсизсан 🎉');
+  // faol bo'lish kerak (running)
+  act.style.display='block';done.style.display='none';
+  $('tsec').textContent=y.elapsed;$('scol').textContent=y.stars;$('needS').textContent=y.needStars;$('sneed').textContent=y.needStars;$('tneed').textContent=y.need;
+  $('barTime').style.width=Math.min(100,y.elapsed/y.need*100)+'%';
+  $('barStar').style.width=Math.min(100,y.stars/y.needStars*100)+'%';
+}
+
+/* ---- chizish ---- */
+const flakes=[];for(let i=0;i<50;i++)flakes.push({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2.5,s:.2+Math.random()*.6});
+function draw(){
+  // o'z harakatim (silliq) — faqat o'yin davom etayotganda
+  if(started&&S&&S.phase==='running'&&S.you.alive&&!S.you.done){
+    let dx=0,dy=0;if(keys.up)dy--;if(keys.down)dy++;if(keys.left)dx--;if(keys.right)dx++;
+    if(dx||dy){const l=Math.hypot(dx,dy);myx=Math.max(20,Math.min(W-20,myx+dx/l*SPEED));myy=Math.max(20,Math.min(H-20,myy+dy/l*SPEED));}
+  }
+  ctx.clearRect(0,0,W,H);ctx.fillStyle=curSkin?curSkin.bg:'#101b3a';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,255,255,.5)';
+  for(const f of flakes){f.y+=f.s;if(f.y>H){f.y=-4;f.x=Math.random()*W;}ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.fill();}
+  ctx.strokeStyle='#2f4488';ctx.lineWidth=4;ctx.strokeRect(2,2,W-4,H-4);
+  if(S){
+    for(const st of S.stones){ctx.font='30px sans-serif';ctx.textAlign='center';ctx.fillText('🪦',st.x,st.y+6);ctx.font='bold 11px sans-serif';ctx.fillStyle='#9fb3e8';ctx.fillText('RIP',st.x,st.y+22);}
+    for(const s of S.stars){ctx.font='26px sans-serif';ctx.textAlign='center';ctx.fillText('⭐',s.x,s.y+9);}
+    for(const p of S.players){if(p.me)continue;drawPlayer(p.x,p.y,'#9b8cff','');}
+  }
+  // o'zim
+  if(started)drawPlayer(myx,myy,'#7fd0ff','сен');
+  requestAnimationFrame(draw);
+}
+function drawPlayer(x,y,col,label){
+  ctx.beginPath();ctx.arc(x,y,20,0,7);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-6,y-4,3.5,0,7);ctx.arc(x+6,y-4,3.5,0,7);ctx.fill();
+  ctx.fillStyle='#16224a';ctx.beginPath();ctx.arc(x-6,y-3,1.6,0,7);ctx.arc(x+6,y-3,1.6,0,7);ctx.fill();
+  if(label){ctx.font='bold 13px sans-serif';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#0e1630';ctx.strokeText(label,x,y-28);ctx.fillStyle='#dfe7ff';ctx.fillText(label,x,y-28);}
+}
+draw();tryResume();
+</script>
+</body>
+</html>
